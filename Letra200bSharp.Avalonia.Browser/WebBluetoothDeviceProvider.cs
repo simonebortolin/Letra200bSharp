@@ -17,6 +17,9 @@ internal sealed partial class WebBluetoothDeviceProvider : ILetraDeviceProvider
 
     private static readonly TimeSpan ReplyTimeout = TimeSpan.FromSeconds(10);
 
+    /// <summary>How long to stay connected after an inconclusive status 0, in case a definite one follows.</summary>
+    private static readonly TimeSpan IdleGracePeriod = TimeSpan.FromSeconds(3);
+
     /// <summary>
     /// Web Bluetooth neither reveals nor lets us request the MTU, so stay well below the native
     /// apps' size: 100 needs an MTU of 106, less than browsers normally negotiate.
@@ -42,12 +45,30 @@ internal sealed partial class WebBluetoothDeviceProvider : ILetraDeviceProvider
         {
             var stopwatch = Stopwatch.StartNew();
             var reply = new TaskCompletionSource<byte>();
+            var idle = new TaskCompletionSource();
+            int sent = 0;
 
             void OnReply(string hex)
             {
                 // "1B 52 <status>" (ESC 'R' <status>).
                 byte[] value = Convert.FromHexString(hex);
-                if (value.Length >= 3 && value[0] == 0x1B && value[1] == 0x52)
+                Console.WriteLine($"[printer] {stopwatch.ElapsedMilliseconds} ms, {sent}/{job.Count} packets sent: reply {hex}");
+                if (value.Length < 3 || value[0] != 0x1B || value[1] != 0x52)
+                {
+                    return;
+                }
+
+                // The printer also reports 0 and 1 while the job is still being sent. Those can't
+                // mean it's done: stopping there would leave it with half a job, and nothing printed.
+                bool allSent = sent == job.Count;
+                if (value[2] == 0)
+                {
+                    if (allSent)
+                    {
+                        idle.TrySetResult();
+                    }
+                }
+                else if (value[2] != 1 || allSent)
                 {
                     reply.TrySetResult(value[2]);
                 }
@@ -58,26 +79,38 @@ internal sealed partial class WebBluetoothDeviceProvider : ILetraDeviceProvider
             try
             {
                 await Connect(id, ServiceUuid, PrintRequestUuid, PrintReplyUuid, OnReply, OnDisconnected);
+                await Task.Delay(100); // Same pause as the native apps, after enabling notifications
 
                 foreach (byte[] packet in job)
                 {
-                    // Already answered (no cassette, low battery...) or gone: no point in sending the rest.
+                    // Already failed (no cassette, low battery...) or gone: no point in sending the rest.
                     if (reply.Task.IsCompleted)
                     {
                         break;
                     }
 
+                    // Counted first: the reply to the last packet may arrive before Write returns.
+                    sent++;
                     await Write(id, packet);
                     await Task.Delay(20);
                 }
 
-                var stats = new LetraPrintStats(job.Sum(p => p.Length), job.Count, stopwatch.Elapsed, ServiceUuid, 0, false);
-                if (await Task.WhenAny(reply.Task, Task.Delay(ReplyTimeout)) != reply.Task)
+                await Task.WhenAny(reply.Task, idle.Task, Task.Delay(ReplyTimeout));
+                if (!reply.Task.IsCompleted && idle.Task.IsCompleted)
                 {
-                    return new LetraPrintResult(null, false, Strings.PrintResult_Timeout, stats with { Elapsed = stopwatch.Elapsed });
+                    await Task.WhenAny(reply.Task, Task.Delay(IdleGracePeriod));
                 }
 
-                return LetraPrinter.InterpretStatusCode(await reply.Task) with { Stats = stats with { Elapsed = stopwatch.Elapsed } };
+                // Only what was really sent, so that an interrupted job shows up as such.
+                var stats = new LetraPrintStats(job.Take(sent).Sum(p => p.Length), sent, stopwatch.Elapsed, ServiceUuid, 0, false);
+                if (idle.Task.IsCompleted && !reply.Task.IsCompletedSuccessfully)
+                {
+                    return LetraPrinter.InterpretStatusCode(0) with { Stats = stats };
+                }
+
+                return reply.Task.IsCompleted
+                    ? LetraPrinter.InterpretStatusCode(await reply.Task) with { Stats = stats }
+                    : new LetraPrintResult(null, false, Strings.PrintResult_Timeout, stats);
             }
             finally
             {
