@@ -28,6 +28,12 @@
          then duplicates them and D8 fails. Pin core-ktx to the matching 1.19 stub. -->
     <PackageVersion Include="Xamarin.AndroidX.Core.Core.Ktx" Version="1.19.1" />
 
+    <!-- letra200bsharp.Avalonia.Browser -->
+    <PackageVersion Include="Avalonia.Browser" Version="$(AvaloniaVersion)" />
+    <PackageVersion Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
+    <!-- Keep in step with SkiaSharp, like the Linux natives above. -->
+    <PackageVersion Include="SkiaSharp.NativeAssets.WebAssembly" Version="4.159.0" />
+
     <!-- letra200bsharp.Avalonia.Desktop -->
     <PackageVersion Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
     <PackageVersion Include="CommandLineParser" Version="2.9.1" />

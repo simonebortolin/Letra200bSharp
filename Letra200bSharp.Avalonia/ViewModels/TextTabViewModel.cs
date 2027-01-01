@@ -2,7 +2,6 @@
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using InTheHand.Bluetooth;
 using Letra200bSharp;
 using Letra200bSharp.Avalonia.Resources;
 using Letra200bSharp.Avalonia.Services;
@@ -12,7 +11,7 @@ namespace Letra200bSharp.Avalonia.ViewModels;
 
 public partial class TextTabViewModel : ViewModelBase
 {
-    private readonly Func<BluetoothDevice?> _getSelectedDevice;
+    private readonly Func<ILetraDevice?> _getSelectedDevice;
     private readonly Action<string, bool> _reportStatus;
     private readonly PrintHistoryService _historyService;
     private readonly CompositionService _composition;
@@ -121,7 +120,7 @@ public partial class TextTabViewModel : ViewModelBase
     /// <summary>Per-side frame margin only means anything once a frame is actually drawn.</summary>
     public bool FrameSpacingEnabled => BoxStyleEnabled && SelectedBoxStyle != nameof(LetraHelper.TextBoxStyle.None);
 
-    public TextTabViewModel(Func<BluetoothDevice?> getSelectedDevice, Action<string, bool> reportStatus, PrintHistoryService historyService, CompositionService composition, IRenderHelper render, ILetraHelper letra, Action<LetraPrintResult> recordStats)
+    public TextTabViewModel(Func<ILetraDevice?> getSelectedDevice, Action<string, bool> reportStatus, PrintHistoryService historyService, CompositionService composition, IRenderHelper render, ILetraHelper letra, Action<LetraPrintResult> recordStats)
     {
         _getSelectedDevice = getSelectedDevice;
         _reportStatus = reportStatus;
@@ -131,7 +130,7 @@ public partial class TextTabViewModel : ViewModelBase
         _letra = letra;
         _recordStats = recordStats;
 
-        var fontFamilies = SKFontManager.Default.FontFamilies.OrderBy(f => f).ToArray();
+        var fontFamilies = FontCatalog.Families;
         FontFamilies = new ObservableCollection<string>(fontFamilies);
         SelectedFontFamily = fontFamilies.Contains("Arial") ? "Arial" : fontFamilies.FirstOrDefault();
     }
@@ -263,7 +262,7 @@ public partial class TextTabViewModel : ViewModelBase
         try
         {
             var job = await Task.Run(() => _letra.CreateJob(text, fontFamily, size, style, upperCase, widthScale, boxStyle, align, true, formatting, frameSpacing));
-            var result = await LetraPrinter.PrintAsync(device, job);
+            var result = await device.PrintAsync(job);
             _reportStatus(result.Message, !result.Printed);
             _recordStats(result);
 

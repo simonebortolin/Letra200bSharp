@@ -14,6 +14,19 @@ C# library and mobile and desktop applications for printing images to a Dymo Let
 - **Letra200bSharp.Avalonia** is a cross-platform Avalonia application with a tab each for printing an image, text, or a 1D barcode label, plus a **History** tab that keeps the last 50 successful prints (with a thumbnail) and lets you reprint a text or barcode job with one tap. Follows the system's light/dark theme and adapts its layout to the available width, from phone to desktop
   - **Letra200bSharp.Avalonia.Desktop** is the Windows/Linux desktop app. Launched with no arguments it opens the GUI; launched with arguments it instead runs headless as a CLI, with one verb per tab - `image`, `text`, `barcode` - plus `list-devices` to scan for nearby printers (run with `--help`, or `<verb> --help`, for the full option list)
   - **Letra200bSharp.Avalonia.Android** is a Avalonia android mobile application that easily lets you select a device and an image, text or barcode label for sending to the LetraTag 200B
+  - **Letra200bSharp.Avalonia.Browser** is the same app compiled to WebAssembly, printing through Web Bluetooth - see [Web app](#web-app)
+
+## Web app
+Needs a browser with [Web Bluetooth](https://developer.mozilla.org/en-US/docs/Web/API/Web_Bluetooth_API#browser_compatibility) (Chrome or Edge; not Firefox or Safari), and a page served over HTTPS or from `localhost`. To build it, install the `wasm-tools` and `android` workloads, then:
+
+```bash
+dotnet run --project Letra200bSharp.Avalonia.Browser
+```
+
+`dotnet publish -c Release` produces a static site in `wwwroot`. Differences from the other apps:
+- A browser can neither request nor read the connection's MTU, so packets carry 100 bytes by default, which needs an MTU of at least 106. If labels fail to print, lower "Bytes per packet" in the Stats panel (17 fits even the minimum MTU of 23).
+- The only font is Inter, since a browser doesn't expose the system's fonts.
+- History, symbols and compositions are kept in the browser's local storage.
 
 ## Screenshots
 Each row shows the phone (light/dark) and desktop (light/dark) apps for that tab, in the Avalonia Cascadia Theme.

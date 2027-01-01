@@ -216,15 +216,12 @@ public sealed class PrintHistoryService
 {
     private const int MaxEntries = 50;
 
-    private readonly string _filePath;
+    private const string StorageName = "history.json";
 
     public ObservableCollection<HistoryEntry> Entries { get; } = new();
 
     public PrintHistoryService()
     {
-        var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Letra200bSharp");
-        Directory.CreateDirectory(directory);
-        _filePath = Path.Combine(directory, "history.json");
         Load();
     }
 
@@ -232,12 +229,12 @@ public sealed class PrintHistoryService
     {
         try
         {
-            if (!File.Exists(_filePath))
+            var json = AppStorage.Current.Read(StorageName);
+            if (json == null)
             {
                 return;
             }
 
-            var json = File.ReadAllText(_filePath);
             var loaded = JsonSerializer.Deserialize<List<HistoryEntry>>(json);
             if (loaded == null)
             {
@@ -259,7 +256,7 @@ public sealed class PrintHistoryService
     private void Save()
     {
         var json = JsonSerializer.Serialize(Entries);
-        File.WriteAllText(_filePath, json);
+        AppStorage.Current.Write(StorageName, json);
     }
 
     public void Add(HistoryEntry entry)

@@ -162,7 +162,8 @@ namespace Letra200bSharp
             }
         }
 
-        private static LetraPrintResult InterpretStatusCode(byte statusCode) => statusCode switch
+        /// <summary>Turns the status byte of a "print reply" notification (<c>1B 52 status</c>) into a result.</summary>
+        public static LetraPrintResult InterpretStatusCode(byte statusCode) => statusCode switch
         {
             0 => new LetraPrintResult(statusCode, true, Resources.Strings.PrintResult_StatusCompletedMaybe),
             1 => new LetraPrintResult(statusCode, true, Resources.Strings.PrintResult_StatusCompleted),
@@ -200,7 +201,7 @@ namespace Letra200bSharp
     /// <param name="PacketCount">How many separate BLE writes the job was split into (see <see cref="LetraHelper"/>'s ~300-byte chunking).</param>
     /// <param name="Elapsed">Wall-clock time from starting the attempt to getting a result (service/characteristic resolution, MTU negotiation, writing every packet, and waiting for the printer's reply).</param>
     /// <param name="ServiceUuid">The GATT service UUID the printer actually advertised (see <see cref="LetraPrinter"/>'s remarks) and that this attempt bound to.</param>
-    /// <param name="RequestedMtu">The MTU (bytes) requested from the printer before writing any packets.</param>
+    /// <param name="RequestedMtu">The MTU (bytes) requested from the printer before writing any packets, or 0 where the platform offers no control over it (Web Bluetooth).</param>
     /// <param name="MtuNegotiated">Whether the printer accepted the MTU request, or it was silently ignored (see <see cref="LetraPrinter.PrintAsync(BluetoothDevice, List{byte[]})"/>).</param>
     public readonly record struct LetraPrintStats(int TotalBytes, int PacketCount, TimeSpan Elapsed, string ServiceUuid, int RequestedMtu, bool MtuNegotiated);
 }

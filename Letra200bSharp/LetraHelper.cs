@@ -28,14 +28,26 @@ namespace Letra200bSharp
         public const int MaxChunkSize = 512 - MaxPacketOverhead;
 
         private readonly IRenderHelper _render;
-        private readonly int _chunkSize;
+
+        /// <summary>
+        /// Body bytes per packet, for jobs created from now on. Lower it where the connection's MTU
+        /// can't be raised or even read (Web Bluetooth): a packet over the MTU never arrives.
+        /// </summary>
+        public int ChunkSize
+        {
+            get;
+            set
+            {
+                ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+                ArgumentOutOfRangeException.ThrowIfGreaterThan(value, MaxChunkSize);
+                field = value;
+            }
+        }
 
         public LetraHelper(IRenderHelper render, int chunkSize = DefaultChunkSize)
         {
-            ArgumentOutOfRangeException.ThrowIfLessThan(chunkSize, 1);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(chunkSize, MaxChunkSize);
             _render = render;
-            _chunkSize = chunkSize;
+            ChunkSize = chunkSize;
         }
 
         /// <summary>
@@ -188,7 +200,7 @@ namespace Letra200bSharp
             body.AddRange(End);
 
             byte[] header = GetHeaderBytes(body.Count);
-            var chunks = SplitChunks(body.ToArray(), _chunkSize);
+            var chunks = SplitChunks(body.ToArray(), ChunkSize);
 
             var result = new List<byte[]> { header };
             result.AddRange(chunks);

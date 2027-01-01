@@ -39,7 +39,7 @@ public sealed record ComposeElement(
 /// </summary>
 public sealed class CompositionService
 {
-    private readonly string _filePath;
+    private const string StorageName = "composition.json";
     private readonly IRenderHelper _render;
 
     public ObservableCollection<ComposeElement> Elements { get; } = new();
@@ -47,9 +47,6 @@ public sealed class CompositionService
     public CompositionService(IRenderHelper render)
     {
         _render = render;
-        var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Letra200bSharp");
-        Directory.CreateDirectory(directory);
-        _filePath = Path.Combine(directory, "composition.json");
         Load();
     }
 
@@ -129,12 +126,12 @@ public sealed class CompositionService
     {
         try
         {
-            if (!File.Exists(_filePath))
+            var json = AppStorage.Current.Read(StorageName);
+            if (json == null)
             {
                 return;
             }
 
-            var json = File.ReadAllText(_filePath);
             var loaded = JsonSerializer.Deserialize<List<ComposeElement>>(json);
             if (loaded == null)
             {
@@ -158,7 +155,7 @@ public sealed class CompositionService
     private void Save()
     {
         var json = JsonSerializer.Serialize(Elements.ToList());
-        File.WriteAllText(_filePath, json);
+        AppStorage.Current.Write(StorageName, json);
     }
 
     /// <summary>Appends an element to the end of the staged list - print order, not newest-first.</summary>

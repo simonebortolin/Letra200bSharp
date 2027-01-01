@@ -801,6 +801,24 @@ namespace Letra200bSharp.Avalonia.Resources {
         /// <summary>
         ///   Looks up a localized string similar to No prints yet..
         /// </summary>
+        public static string MainView_ChoosePrinterButton {
+            get {
+                return ResourceManager.GetString("MainView_ChoosePrinterButton", resourceCulture);
+            }
+        }
+        
+        public static string MainView_ChunkSizeLabel {
+            get {
+                return ResourceManager.GetString("MainView_ChunkSizeLabel", resourceCulture);
+            }
+        }
+        
+        public static string MainView_ChunkSizeTooltip {
+            get {
+                return ResourceManager.GetString("MainView_ChunkSizeTooltip", resourceCulture);
+            }
+        }
+        
         public static string MainView_StatsPanelNoDataYet {
             get {
                 return ResourceManager.GetString("MainView_StatsPanelNoDataYet", resourceCulture);

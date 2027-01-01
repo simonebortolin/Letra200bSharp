@@ -1,7 +1,6 @@
 ﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using InTheHand.Bluetooth;
 using Letra200bSharp;
 using Letra200bSharp.Avalonia.Resources;
 using Letra200bSharp.Avalonia.Services;
@@ -22,13 +21,13 @@ public partial class MainViewModel : ViewModelBase
     public const int HistoryTabIndex = 7;
     public const int AboutTabIndex = 8;
 
-    public ObservableCollection<BluetoothDevice> Devices { get; } = new();
+    public ObservableCollection<ILetraDevice> Devices { get; } = new();
 
     [ObservableProperty]
     public partial int SelectedTabIndex { get; set; }
 
     [ObservableProperty]
-    public partial BluetoothDevice? SelectedDevice { get; set; }
+    public partial ILetraDevice? SelectedDevice { get; set; }
 
     [ObservableProperty]
     public partial bool IsRefreshing { get; set; }
@@ -67,7 +66,9 @@ public partial class MainViewModel : ViewModelBase
                 $"Bytes sent:   {stats.TotalBytes} B across {stats.PacketCount} packet{(stats.PacketCount == 1 ? "" : "s")}",
                 $"Elapsed:      {stats.Elapsed.TotalMilliseconds:0} ms",
                 $"Service UUID: {stats.ServiceUuid}",
-                $"MTU:          {stats.RequestedMtu} requested, {(stats.MtuNegotiated ? "negotiated" : "not confirmed")}");
+                stats.RequestedMtu == 0
+                    ? "MTU:          chosen by the browser, not readable"
+                    : $"MTU:          {stats.RequestedMtu} requested, {(stats.MtuNegotiated ? "negotiated" : "not confirmed")}");
         }
     }
 
@@ -75,7 +76,40 @@ public partial class MainViewModel : ViewModelBase
     private readonly SymbolLibraryService _symbolLibrary = new();
     private readonly IRenderHelper _renderHelper = new RenderHelper();
     private readonly CompositionService _compositionService;
-    private readonly ILetraHelper _letraHelper;
+    private readonly LetraHelper _letraHelper;
+    private readonly ILetraDeviceProvider _deviceProvider = App.DeviceProvider;
+
+    private const string ChunkSizeStorageName = "chunk-size";
+
+    /// <summary>Whether the user picks the printer from a dialog of the platform's own - see <see cref="ILetraDeviceProvider.UsesPicker"/>.</summary>
+    public bool UsesPicker => _deviceProvider.UsesPicker;
+
+    public string FindDevicesText => UsesPicker ? Strings.MainView_ChoosePrinterButton : Strings.MainView_RefreshButton;
+
+    /// <summary>The browser has no emoji font to draw 🤓 with.</summary>
+    public string StatsButtonText => OperatingSystem.IsBrowser() ? "Stats" : "🤓";
+
+    public decimal MaxChunkSize => LetraHelper.MaxChunkSize;
+
+    /// <summary>
+    /// Bytes per Bluetooth packet (see <see cref="LetraHelper.ChunkSize"/>). Only offered where the
+    /// app can neither raise nor read the MTU, so that the cautious default can be sped up by hand.
+    /// </summary>
+    public decimal? ChunkSize
+    {
+        get => _letraHelper.ChunkSize;
+        set
+        {
+            if (value is not { } size || size < 1 || size > LetraHelper.MaxChunkSize || (int)size == _letraHelper.ChunkSize)
+            {
+                return;
+            }
+
+            _letraHelper.ChunkSize = (int)size;
+            AppStorage.Current.Write(ChunkSizeStorageName, _letraHelper.ChunkSize.ToString());
+            OnPropertyChanged();
+        }
+    }
 
     public ImageTabViewModel Image { get; }
     public TextTabViewModel Text { get; }
@@ -89,7 +123,7 @@ public partial class MainViewModel : ViewModelBase
 
     public MainViewModel()
     {
-        _letraHelper = new LetraHelper(_renderHelper);
+        _letraHelper = new LetraHelper(_renderHelper, InitialChunkSize());
         _compositionService = new CompositionService(_renderHelper);
 
         Image = new ImageTabViewModel(() => SelectedDevice, ReportStatus, _historyService, _compositionService, _renderHelper, _letraHelper, result => RecordPrintStats("Image", result));
@@ -102,8 +136,17 @@ public partial class MainViewModel : ViewModelBase
         History = new HistoryTabViewModel(_historyService, Text, Barcode, Qr, Draw, DinRail, Compose, index => SelectedTabIndex = index);
         About = new AboutTabViewModel();
 
-        _ = RefreshDevicesAsync();
+        // A browser refuses to open its device picker unless the user asked for it with a click.
+        if (!UsesPicker)
+        {
+            _ = RefreshDevicesAsync();
+        }
     }
+
+    private int InitialChunkSize() =>
+        UsesPicker && int.TryParse(AppStorage.Current.Read(ChunkSizeStorageName), out int saved) && saved is >= 1 and <= LetraHelper.MaxChunkSize
+            ? saved
+            : _deviceProvider.DefaultChunkSize;
 
     /// <summary>
     /// Updates the "stats for nerds" panel with the outcome of any print attempt that got far
@@ -139,18 +182,22 @@ public partial class MainViewModel : ViewModelBase
         IsRefreshing = true;
         try
         {
-            Devices.Clear();
+            // A picker adds one printer at a time, and may be cancelled: keep the ones already there.
+            if (!UsesPicker)
+            {
+                Devices.Clear();
+            }
 
             // With the radio off (or no adapter at all) a scan either just comes back empty -
             // indistinguishable from "printer not nearby" - or, on Windows, throws a bare
             // "Element not found", so check up front and say what's actually wrong.
-            if (!await Bluetooth.GetAvailabilityAsync())
+            if (!await _deviceProvider.GetAvailabilityAsync())
             {
                 ReportStatus(Strings.MainView_BluetoothUnavailable, true);
                 return;
             }
 
-            var devices = await LetraPrinter.ScanForDevicesAsync();
+            var devices = await _deviceProvider.FindDevicesAsync();
             foreach (var device in devices)
             {
                 if (!Devices.Any(it => it.Id == device.Id))
@@ -159,7 +206,12 @@ public partial class MainViewModel : ViewModelBase
                 }
             }
 
-            if (devices.Count == 0)
+            if (UsesPicker)
+            {
+                // The user already chose it in the picker - don't make them select it again here.
+                SelectedDevice = Devices.FirstOrDefault(it => devices.Any(d => d.Id == it.Id)) ?? SelectedDevice;
+            }
+            else if (devices.Count == 0)
             {
                 ReportStatus(Strings.MainView_NoPrinterFound, true);
             }
@@ -170,7 +222,7 @@ public partial class MainViewModel : ViewModelBase
             bool available;
             try
             {
-                available = await Bluetooth.GetAvailabilityAsync();
+                available = await _deviceProvider.GetAvailabilityAsync();
             }
             catch
             {

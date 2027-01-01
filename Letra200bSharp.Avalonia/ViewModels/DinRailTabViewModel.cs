@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using InTheHand.Bluetooth;
 using Letra200bSharp;
 using Letra200bSharp.Avalonia.Resources;
 using Letra200bSharp.Avalonia.Services;
@@ -39,7 +38,7 @@ public sealed partial class DinRailRow : ObservableObject
 /// </summary>
 public partial class DinRailTabViewModel : ViewModelBase
 {
-    private readonly Func<BluetoothDevice?> _getSelectedDevice;
+    private readonly Func<ILetraDevice?> _getSelectedDevice;
     private readonly Action<string, bool> _reportStatus;
     private readonly PrintHistoryService _historyService;
     private readonly IRenderHelper _render;
@@ -100,7 +99,7 @@ public partial class DinRailTabViewModel : ViewModelBase
     /// <summary>Below this required scale (see <see cref="IRenderHelper.DinRailRequiredScale"/>), a row is flagged as likely too small to read once printed.</summary>
     private const float LegibilityWarningThreshold = 0.3f;
 
-    public DinRailTabViewModel(Func<BluetoothDevice?> getSelectedDevice, Action<string, bool> reportStatus, PrintHistoryService historyService, IRenderHelper render, ILetraHelper letra, Action<LetraPrintResult> recordStats)
+    public DinRailTabViewModel(Func<ILetraDevice?> getSelectedDevice, Action<string, bool> reportStatus, PrintHistoryService historyService, IRenderHelper render, ILetraHelper letra, Action<LetraPrintResult> recordStats)
     {
         _getSelectedDevice = getSelectedDevice;
         _reportStatus = reportStatus;
@@ -109,7 +108,7 @@ public partial class DinRailTabViewModel : ViewModelBase
         _letra = letra;
         _recordStats = recordStats;
 
-        var fontFamilies = SKFontManager.Default.FontFamilies.OrderBy(f => f).ToArray();
+        var fontFamilies = FontCatalog.Families;
         FontFamilies = new ObservableCollection<string>(fontFamilies);
         SelectedFontFamily = fontFamilies.Contains("Arial") ? "Arial" : fontFamilies.FirstOrDefault();
 
@@ -315,7 +314,7 @@ public partial class DinRailTabViewModel : ViewModelBase
         try
         {
             var job = await Task.Run(() => _letra.CreateDinRailRowJob(rows, fontFamily, style, upperCase, align, sizing, showSeparators, true, formatting));
-            var result = await LetraPrinter.PrintAsync(device, job);
+            var result = await device.PrintAsync(job);
             _reportStatus(result.Message, !result.Printed);
             _recordStats(result);
 
