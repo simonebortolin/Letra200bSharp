@@ -10,12 +10,19 @@ internal class ListDevicesOptions
 {
 }
 
-[Verb("image", HelpText = "Print an image file.")]
-internal class ImageOptions
+/// <summary>Options shared by every verb that prints.</summary>
+internal abstract class PrintOptions
 {
     [Option("address", Required = true, HelpText = "Bluetooth address (or id) of the printer.")]
     public required string Address { get; set; }
 
+    [Option("chunk-size", HelpText = "Diagnostic: body bytes per Bluetooth packet, 1-509 (default 300). Use MTU - 6 to fit a low MTU, e.g. 179 for MTU 185 or 17 for MTU 23. Also prints transfer statistics.")]
+    public int? ChunkSize { get; set; }
+}
+
+[Verb("image", HelpText = "Print an image file.")]
+internal class ImageOptions : PrintOptions
+{
     [Option("path", Required = true, HelpText = "Path to the image file.")]
     public required string Path { get; set; }
 
@@ -27,11 +34,8 @@ internal class ImageOptions
 }
 
 [Verb("text", HelpText = "Print text.")]
-internal class TextOptions
+internal class TextOptions : PrintOptions
 {
-    [Option("address", Required = true, HelpText = "Bluetooth address (or id) of the printer.")]
-    public required string Address { get; set; }
-
     [Option("line1", Required = true, HelpText = "First line of text.")]
     public required string Line1 { get; set; }
 
@@ -88,11 +92,8 @@ internal class TextOptions
 }
 
 [Verb("barcode", HelpText = "Print a 1D barcode.")]
-internal class BarcodeOptions
+internal class BarcodeOptions : PrintOptions
 {
-    [Option("address", Required = true, HelpText = "Bluetooth address (or id) of the printer.")]
-    public required string Address { get; set; }
-
     [Option("data", Required = true, HelpText = "Barcode content.")]
     public required string Data { get; set; }
 
@@ -116,11 +117,8 @@ internal class BarcodeOptions
 }
 
 [Verb("qr", HelpText = "Print a 2D matrix code (QR, Micro QR, rMQR, or Data Matrix).")]
-internal class QrOptions
+internal class QrOptions : PrintOptions
 {
-    [Option("address", Required = true, HelpText = "Bluetooth address (or id) of the printer.")]
-    public required string Address { get; set; }
-
     [Option("data", Required = true, HelpText = "Code content.")]
     public required string Data { get; set; }
 
@@ -129,21 +127,15 @@ internal class QrOptions
 }
 
 [Verb("print-symbol", HelpText = "Print a symbol previously saved from the GUI's Draw tab symbol library.")]
-internal class PrintSymbolOptions
+internal class PrintSymbolOptions : PrintOptions
 {
-    [Option("address", Required = true, HelpText = "Bluetooth address (or id) of the printer.")]
-    public required string Address { get; set; }
-
     [Option("name", Required = true, HelpText = "Name of the saved symbol (case-insensitive) - see the Draw tab's symbol library.")]
     public required string Name { get; set; }
 }
 
 [Verb("din", HelpText = "Print a DIN rail label strip - one or more text segments, each sized to a number of 18mm DIN modules, printed as a single continuous label.")]
-internal class DinOptions
+internal class DinOptions : PrintOptions
 {
-    [Option("address", Required = true, HelpText = "Bluetooth address (or id) of the printer.")]
-    public required string Address { get; set; }
-
     [Option("label", Required = true, Min = 1, HelpText = "One label segment as \"text=modules\" (modules = how many 18mm DIN modules wide, e.g. \"Generale=2\"). Repeat for multiple segments in the strip.")]
     public required IEnumerable<string> Labels { get; set; }
 
@@ -182,7 +174,15 @@ internal class DinOptions
 /// </summary>
 internal static class Cli
 {
-    private static readonly ILetraHelper LetraJob = new LetraHelper(new RenderHelper());
+    private static ILetraHelper CreateHelper(PrintOptions o)
+    {
+        if (o.ChunkSize is < 1 or > LetraHelper.MaxChunkSize)
+        {
+            throw new ArgumentException($"--chunk-size must be between 1 and {LetraHelper.MaxChunkSize}.");
+        }
+
+        return new LetraHelper(new RenderHelper(), o.ChunkSize ?? LetraHelper.DefaultChunkSize);
+    }
 
     /// <returns>
     /// The process exit code, or <c>null</c> if <paramref name="args"/> didn't start with one
@@ -257,8 +257,8 @@ internal static class Cli
         try
         {
             var imageBytes = await File.ReadAllBytesAsync(o.Path);
-            var job = LetraJob.CreateJob(imageBytes, o.NoCut, o.PreRendered);
-            return await PrintAsync(o.Address, job);
+            var job = CreateHelper(o).CreateJob(imageBytes, o.NoCut, o.PreRendered);
+            return await PrintAsync(o, job);
         }
         catch (Exception ex)
         {
@@ -280,8 +280,8 @@ internal static class Cli
 
             var formatting = new LetraHelper.TextFormatting(o.Bold, o.Italic, o.Underline, o.Strikethrough, o.LetterSpacing);
             var frameSpacing = new LetraHelper.FrameSpacing(o.FrameTop, o.FrameBottom, o.FrameLeft, o.FrameRight);
-            var job = LetraJob.CreateJob(text, o.Font, o.Size, o.Style, o.UpperCase, o.WidthScale, o.Box, noCut: o.NoCut, formatting: formatting, frameSpacing: frameSpacing);
-            return await PrintAsync(o.Address, job);
+            var job = CreateHelper(o).CreateJob(text, o.Font, o.Size, o.Style, o.UpperCase, o.WidthScale, o.Box, noCut: o.NoCut, formatting: formatting, frameSpacing: frameSpacing);
+            return await PrintAsync(o, job);
         }
         catch (Exception ex)
         {
@@ -295,8 +295,8 @@ internal static class Cli
         try
         {
             var caption = new LetraHelper.CaptionOptions(o.CaptionPosition, o.CaptionFont, o.CaptionSize, o.CaptionAlign);
-            var job = LetraJob.CreateJob(o.Data, o.Symbology, o.NoCut, caption);
-            return await PrintAsync(o.Address, job);
+            var job = CreateHelper(o).CreateJob(o.Data, o.Symbology, o.NoCut, caption);
+            return await PrintAsync(o, job);
         }
         catch (Exception ex)
         {
@@ -309,8 +309,8 @@ internal static class Cli
     {
         try
         {
-            var job = LetraJob.CreateJob(o.Data, o.Symbology);
-            return await PrintAsync(o.Address, job);
+            var job = CreateHelper(o).CreateJob(o.Data, o.Symbology);
+            return await PrintAsync(o, job);
         }
         catch (Exception ex)
         {
@@ -331,8 +331,8 @@ internal static class Cli
                 return 1;
             }
 
-            var job = LetraJob.CreateJob(symbol.PixelPng, noCut: false, preRendered: true);
-            return await PrintAsync(o.Address, job);
+            var job = CreateHelper(o).CreateJob(symbol.PixelPng, noCut: false, preRendered: true);
+            return await PrintAsync(o, job);
         }
         catch (Exception ex)
         {
@@ -359,8 +359,8 @@ internal static class Cli
             }
 
             var formatting = new LetraHelper.TextFormatting(o.Bold, o.Italic);
-            var job = LetraJob.CreateDinRailRowJob(rows, o.Font, o.Style, o.UpperCase, o.Align, o.Sizing, showSeparators: !o.NoSeparators, o.NoCut, formatting);
-            return await PrintAsync(o.Address, job);
+            var job = CreateHelper(o).CreateDinRailRowJob(rows, o.Font, o.Style, o.UpperCase, o.Align, o.Sizing, showSeparators: !o.NoSeparators, o.NoCut, formatting);
+            return await PrintAsync(o, job);
         }
         catch (Exception ex)
         {
@@ -369,10 +369,14 @@ internal static class Cli
         }
     }
 
-    private static async Task<int> PrintAsync(string address, List<byte[]> job)
+    private static async Task<int> PrintAsync(PrintOptions o, List<byte[]> job)
     {
-        var result = await LetraPrinter.PrintAsync(address, job);
+        var result = await LetraPrinter.PrintAsync(o.Address, job);
         Console.WriteLine(result.Printed ? $"Printed: {result.Message}" : $"Error: {result.Message}");
+        if (o.ChunkSize.HasValue && result.Stats is { } stats)
+        {
+            Console.WriteLine($"{stats.TotalBytes} bytes in {stats.PacketCount} packets (largest {job.Max(p => p.Length)} bytes), {stats.Elapsed.TotalSeconds:F1} s");
+        }
         return result.Printed ? 0 : 1;
     }
 }
