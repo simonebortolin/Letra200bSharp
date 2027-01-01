@@ -17,7 +17,7 @@ C# library and mobile and desktop applications for printing images to a Dymo Let
   - **Letra200bSharp.Avalonia.Browser** is the same app compiled to WebAssembly, printing through Web Bluetooth - see [Web app](#web-app)
 
 ## Web app
-Needs a browser with [Web Bluetooth](https://developer.mozilla.org/en-US/docs/Web/API/Web_Bluetooth_API#browser_compatibility) (Chrome or Edge; not Firefox or Safari), and a page served over HTTPS or from `localhost`. To build it, install the `wasm-tools` and `android` workloads, then:
+Available at <https://simonebortolin.github.io/Letra200bSharp/>, published from `main`. Needs a browser with [Web Bluetooth](https://developer.mozilla.org/en-US/docs/Web/API/Web_Bluetooth_API#browser_compatibility) (Chrome or Edge; not Firefox or Safari), and a page served over HTTPS or from `localhost`. To build it, install the `wasm-tools` and `android` workloads, then:
 
 ```bash
 dotnet run --project Letra200bSharp.Avalonia.Browser
