@@ -1,6 +1,8 @@
 ﻿<Project>
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Here, not in Directory.Build.props: Renovate resolves a property only within the same file. -->
+    <AvaloniaVersion>12.2.2</AvaloniaVersion>
   </PropertyGroup>
 
   <ItemGroup>

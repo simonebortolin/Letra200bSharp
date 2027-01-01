@@ -1,7 +1,3 @@
 ﻿<Project>
   <Import Project="BuildVersion.props" />
-
-  <PropertyGroup>
-    <AvaloniaVersion>12.2.0</AvaloniaVersion>
-  </PropertyGroup>
 </Project>
