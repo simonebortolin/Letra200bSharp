@@ -10,6 +10,9 @@ namespace Letra200bSharp.Avalonia;
 
 public partial class App : Application
 {
+    /// <summary>How this platform finds printers - the browser head replaces it at startup.</summary>
+    public static ILetraDeviceProvider DeviceProvider { get; set; } = new NativeLetraDeviceProvider();
+
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);

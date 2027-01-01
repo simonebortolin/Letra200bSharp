@@ -20,15 +20,12 @@ public sealed record SavedSymbol(Guid Id, string Name, DateTimeOffset Timestamp,
 /// </summary>
 public sealed class SymbolLibraryService
 {
-    private readonly string _filePath;
+    private const string StorageName = "symbols.json";
 
     public ObservableCollection<SavedSymbol> Symbols { get; } = new();
 
     public SymbolLibraryService()
     {
-        var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Letra200bSharp");
-        Directory.CreateDirectory(directory);
-        _filePath = Path.Combine(directory, "symbols.json");
         Load();
     }
 
@@ -36,12 +33,12 @@ public sealed class SymbolLibraryService
     {
         try
         {
-            if (!File.Exists(_filePath))
+            var json = AppStorage.Current.Read(StorageName);
+            if (json == null)
             {
                 return;
             }
 
-            var json = File.ReadAllText(_filePath);
             var loaded = JsonSerializer.Deserialize<List<SavedSymbol>>(json);
             if (loaded == null)
             {
@@ -63,7 +60,7 @@ public sealed class SymbolLibraryService
     private void Save()
     {
         var json = JsonSerializer.Serialize(Symbols);
-        File.WriteAllText(_filePath, json);
+        AppStorage.Current.Write(StorageName, json);
     }
 
     public void Add(SavedSymbol symbol)

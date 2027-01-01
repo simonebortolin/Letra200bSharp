@@ -62,7 +62,9 @@ public partial class MainView : UserControl
                         {
                             "*.png", "*.jpg", "*.jpeg", "*.bmp", "*.gif", "*.webp",
                             "*.ico", "*.wbmp", "*.pkm", "*.ktx", "*.astc", "*.dng"
-                        }
+                        },
+                        // Browsers filter by MIME type, not by pattern.
+                        MimeTypes = OperatingSystem.IsBrowser() ? new[] { "image/*" } : null
                     }
                 }
             });

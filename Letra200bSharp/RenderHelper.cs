@@ -698,8 +698,7 @@ namespace Letra200bSharp
             float letterSpacingPx = formatting.LetterSpacing * renderFontSize;
             float paddingRatio = GetPaddingRatio(size);
 
-            using (var typeface = SKTypeface.FromFamilyName(fontFamily, fontStyle))
-            using (var font = new SKFont(typeface, renderFontSize) { ScaleX = widthScale })
+            using (var font = FontCatalog.CreateFont(fontFamily, fontStyle, renderFontSize))
             // No antialiasing: this gets downscaled to a handful of pixels tall (a couple of
             // lines can be well under 10px each), and antialiased gray edges plus a smooth
             // resize filter would get hard-thresholded to black/white afterwards anyway
@@ -710,6 +709,8 @@ namespace Letra200bSharp
             // Outline flips to Stroke-only) - a dedicated always-Fill paint keeps them solid.
             using (var linePaint = new SKPaint { Color = SKColors.Black, IsAntialias = false, Style = SKPaintStyle.Fill })
             {
+                font.ScaleX = widthScale;
+
                 if (style == LetraHelper.TextStyle.Outline)
                 {
                     paint.Style = SKPaintStyle.Stroke;

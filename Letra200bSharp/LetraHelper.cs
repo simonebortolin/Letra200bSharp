@@ -15,11 +15,39 @@ namespace Letra200bSharp
     /// </summary>
     public class LetraHelper : ILetraHelper
     {
+        /// <summary>Body bytes carried by each packet unless the constructor is told otherwise.</summary>
+        public const int DefaultChunkSize = 300;
+
+        /// <summary>
+        /// Bytes a packet can carry on top of its chunk: the sequence number, plus the two-byte
+        /// trailer on the last one. Every packet fits an MTU of chunk size + this + 3 (ATT header).
+        /// </summary>
+        public const int MaxPacketOverhead = 3;
+
+        /// <summary>Largest chunk whose packet still fits the 512-byte limit on a GATT value.</summary>
+        public const int MaxChunkSize = 512 - MaxPacketOverhead;
+
         private readonly IRenderHelper _render;
 
-        public LetraHelper(IRenderHelper render)
+        /// <summary>
+        /// Body bytes per packet, for jobs created from now on. Lower it where the connection's MTU
+        /// can't be raised or even read (Web Bluetooth): a packet over the MTU never arrives.
+        /// </summary>
+        public int ChunkSize
+        {
+            get;
+            set
+            {
+                ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+                ArgumentOutOfRangeException.ThrowIfGreaterThan(value, MaxChunkSize);
+                field = value;
+            }
+        }
+
+        public LetraHelper(IRenderHelper render, int chunkSize = DefaultChunkSize)
         {
             _render = render;
+            ChunkSize = chunkSize;
         }
 
         /// <summary>
@@ -58,7 +86,7 @@ namespace Letra200bSharp
         /// <param name="data"></param>
         /// <param name="chunkSize"></param>
         /// <returns></returns>
-        private static List<byte[]> SplitChunks(byte[] data, int chunkSize = 300)
+        private static List<byte[]> SplitChunks(byte[] data, int chunkSize)
         {
             var chunks = new List<byte[]>();
 
@@ -172,7 +200,7 @@ namespace Letra200bSharp
             body.AddRange(End);
 
             byte[] header = GetHeaderBytes(body.Count);
-            var chunks = SplitChunks(body.ToArray());
+            var chunks = SplitChunks(body.ToArray(), ChunkSize);
 
             var result = new List<byte[]> { header };
             result.AddRange(chunks);

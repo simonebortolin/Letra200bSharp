@@ -42,10 +42,10 @@
                         </cascadia:BusyArea>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top" Margin="8,20,0,0">
-                        <Button Content="{x:Static res:Strings.MainView_RefreshButton}"
+                        <Button Content="{Binding FindDevicesText}"
                                 Command="{Binding RefreshDevicesCommand}"
                                 IsEnabled="{Binding !IsRefreshing}" />
-                        <ToggleButton Content="🤓"
+                        <ToggleButton Content="{Binding StatsButtonText}"
                                       IsChecked="{Binding IsStatsPanelVisible}"
                                       ToolTip.Tip="{x:Static res:Strings.MainView_StatsToggleButtonTooltip}" />
                     </StackPanel>
@@ -98,11 +98,18 @@
                     CornerRadius="6"
                     Background="#CC000000"
                     BoxShadow="0 2 10 0 #40000000">
+                <StackPanel Spacing="8">
                 <TextBlock Text="{Binding StatsDisplayText, TargetNullValue={x:Static res:Strings.MainView_StatsPanelNoDataYet}}"
                            FontFamily="Cascadia Code,Consolas,monospace"
                            FontSize="12"
                            Foreground="White"
                            TextWrapping="NoWrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding UsesPicker}"
+                            ToolTip.Tip="{x:Static res:Strings.MainView_ChunkSizeTooltip}">
+                    <TextBlock Text="{x:Static res:Strings.MainView_ChunkSizeLabel}" Foreground="White" FontSize="12" VerticalAlignment="Center" />
+                    <NumericUpDown Value="{Binding ChunkSize}" Minimum="1" Maximum="{Binding MaxChunkSize}" Increment="1" FormatString="0" MinWidth="130" />
+                </StackPanel>
+                </StackPanel>
             </Border>
         </Panel>
     </Panel>

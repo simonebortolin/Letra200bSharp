@@ -32,6 +32,7 @@
   <Project Path="Letra200bSharp.Avalonia.Android/Letra200bSharp.Avalonia.Android.csproj">
     <Deploy Solution="*|Any CPU" />
   </Project>
+  <Project Path="Letra200bSharp.Avalonia.Browser/Letra200bSharp.Avalonia.Browser.csproj" />
   <Project Path="Letra200bSharp.Avalonia.Desktop/Letra200bSharp.Avalonia.Desktop.csproj" />
   <Project Path="Letra200bSharp.Avalonia/Letra200bSharp.Avalonia.csproj" />
   <Project Path="Letra200bSharp/Letra200bSharp.csproj" />

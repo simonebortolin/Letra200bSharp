@@ -15,8 +15,6 @@ namespace Letra200bSharp
         private static readonly BluetoothUuid PrintRequestUuid = BluetoothUuid.FromGuid(new Guid("be3dd651-2b3d-42f1-99c1-f0f749dd0678"));
         private static readonly BluetoothUuid PrintReplyUuid = BluetoothUuid.FromGuid(new Guid("be3dd652-2b3d-42f1-99c1-f0f749dd0678"));
 
-        private static readonly TimeSpan ReplyTimeout = TimeSpan.FromSeconds(10);
-
         /// <summary>MTU (bytes) requested from the printer before printing - see <see cref="LetraPrintStats.RequestedMtu"/>.</summary>
         private const int RequestedMtu = 512;
 
@@ -76,23 +74,11 @@ namespace Letra200bSharp
                 var printReply = await serv.GetCharacteristicAsync(PrintReplyUuid)
                     ?? throw new InvalidOperationException("Unable to find the print reply characteristic.");
 
-                var replyReceived = new TaskCompletionSource<byte>();
+                var monitor = new PrintReplyMonitor(job.Count);
 
-                void OnValueChanged(object? sender, GattCharacteristicValueChangedEventArgs e)
-                {
-                    // The printer notifies "1B 52 <status>" (ESC 'R' <status>) once printing is done.
-                    var value = e.Value;
-                    if (value != null && value.Length >= 3 && value[0] == 0x1B && value[1] == 0x52)
-                    {
-                        replyReceived.TrySetResult(value[2]);
-                    }
-                }
+                void OnValueChanged(object? sender, GattCharacteristicValueChangedEventArgs e) => monitor.OnNotification(e.Value);
 
                 printReply.CharacteristicValueChanged += OnValueChanged;
-                int i = 0;
-
-                // Use a CancellationTokenSource to prevent hanging background timeout threads
-                using var cts = new CancellationTokenSource();
 
                 bool mtuNegotiated;
                 try
@@ -117,31 +103,28 @@ namespace Letra200bSharp
                     // 3. Write data packets using your working 20ms throttling delay
                     foreach (var jobPart in job)
                     {
-                        i++;
+                        // Already failed (no cassette, low battery...): no point in sending the rest.
+                        if (monitor.IsDecided)
+                        {
+                            break;
+                        }
+
+                        monitor.CountPacket();
                         await printRequest.WriteValueWithoutResponseAsync(jobPart);
                         await Task.Delay(20);
                     }
 
-                    // 4. Handle timeout safely without leaking tasks in background memory
-                    var timeoutTask = Task.Delay(ReplyTimeout, cts.Token);
-                    var completed = await Task.WhenAny(replyReceived.Task, timeoutTask);
-
-                    var stats = new LetraPrintStats(job.Sum(p => p.Length), job.Count, stopwatch.Elapsed, uuid.Value.ToString(), RequestedMtu, mtuNegotiated);
-
-                    if (completed != replyReceived.Task)
-                    {
-                        return new LetraPrintResult(null, false, Resources.Strings.PrintResult_Timeout, stats);
-                    }
-
-                    // Instantly cancel and dispose of the unused timeout task
-                    cts.Cancel();
-
-                    return InterpretStatusCode(await replyReceived.Task) with { Stats = stats };
+                    // 4. Wait for the printer to say how it went
+                    var result = await monitor.WaitForResultAsync();
+                    int sent = monitor.Sent;
+                    return result with { Stats = new LetraPrintStats(job.Take(sent).Sum(p => p.Length), sent, stopwatch.Elapsed, uuid.Value.ToString(), RequestedMtu, mtuNegotiated) };
                 }
                 catch (Exception e)
                 {
                     // Retain useful diagnostics for troubleshooting multi-packet arrays
-                    throw new Exception($"Error transmitting packet index {i} out of {job.Count}. Size: {job[i - 1].Length} bytes. Error: {e.Message}", e);
+                    int i = monitor.Sent;
+                    int size = i > 0 ? job[i - 1].Length : 0; // 0: failed before the first packet
+                    throw new Exception($"Error transmitting packet index {i} out of {job.Count}. Size: {size} bytes. Error: {e.Message}", e);
                 }
                 finally
                 {
@@ -162,7 +145,8 @@ namespace Letra200bSharp
             }
         }
 
-        private static LetraPrintResult InterpretStatusCode(byte statusCode) => statusCode switch
+        /// <summary>Turns the status byte of a "print reply" notification (<c>1B 52 status</c>) into a result.</summary>
+        public static LetraPrintResult InterpretStatusCode(byte statusCode) => statusCode switch
         {
             0 => new LetraPrintResult(statusCode, true, Resources.Strings.PrintResult_StatusCompletedMaybe),
             1 => new LetraPrintResult(statusCode, true, Resources.Strings.PrintResult_StatusCompleted),
@@ -200,7 +184,7 @@ namespace Letra200bSharp
     /// <param name="PacketCount">How many separate BLE writes the job was split into (see <see cref="LetraHelper"/>'s ~300-byte chunking).</param>
     /// <param name="Elapsed">Wall-clock time from starting the attempt to getting a result (service/characteristic resolution, MTU negotiation, writing every packet, and waiting for the printer's reply).</param>
     /// <param name="ServiceUuid">The GATT service UUID the printer actually advertised (see <see cref="LetraPrinter"/>'s remarks) and that this attempt bound to.</param>
-    /// <param name="RequestedMtu">The MTU (bytes) requested from the printer before writing any packets.</param>
+    /// <param name="RequestedMtu">The MTU (bytes) requested from the printer before writing any packets, or 0 where the platform offers no control over it (Web Bluetooth).</param>
     /// <param name="MtuNegotiated">Whether the printer accepted the MTU request, or it was silently ignored (see <see cref="LetraPrinter.PrintAsync(BluetoothDevice, List{byte[]})"/>).</param>
     public readonly record struct LetraPrintStats(int TotalBytes, int PacketCount, TimeSpan Elapsed, string ServiceUuid, int RequestedMtu, bool MtuNegotiated);
 }

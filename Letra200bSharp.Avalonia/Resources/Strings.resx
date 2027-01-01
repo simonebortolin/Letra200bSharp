@@ -204,6 +204,15 @@
   <data name="MainView_StatsToggleButtonTooltip" xml:space="preserve">
     <value>Stats for nerds</value>
   </data>
+  <data name="MainView_ChoosePrinterButton" xml:space="preserve">
+    <value>Choose printer</value>
+  </data>
+  <data name="MainView_ChunkSizeLabel" xml:space="preserve">
+    <value>Bytes per packet</value>
+  </data>
+  <data name="MainView_ChunkSizeTooltip" xml:space="preserve">
+    <value>Must be at most the connection MTU minus 6. If labels fail to print, lower it (17 works with any MTU); raise it, e.g. to 300, to print long labels faster.</value>
+  </data>
   <data name="MainView_StatsPanelNoDataYet" xml:space="preserve">
     <value>No prints yet.</value>
   </data>

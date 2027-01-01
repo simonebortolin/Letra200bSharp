@@ -5,7 +5,6 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using InTheHand.Bluetooth;
 using Letra200bSharp;
 using Letra200bSharp.Avalonia.Resources;
 using Letra200bSharp.Avalonia.Services;
@@ -43,7 +42,7 @@ public partial class DrawTabViewModel : ViewModelBase
     /// <summary>How many previous strokes <see cref="Undo"/> can step back through.</summary>
     private const int MaxUndoDepth = 30;
 
-    private readonly Func<BluetoothDevice?> _getSelectedDevice;
+    private readonly Func<ILetraDevice?> _getSelectedDevice;
     private readonly Action<string, bool> _reportStatus;
     private readonly PrintHistoryService _historyService;
     private readonly SymbolLibraryService _symbolLibrary;
@@ -146,7 +145,7 @@ public partial class DrawTabViewModel : ViewModelBase
 
     private DrawTool CurrentTool => Enum.Parse<DrawTool>(SelectedTool);
 
-    public DrawTabViewModel(Func<BluetoothDevice?> getSelectedDevice, Action<string, bool> reportStatus, PrintHistoryService historyService, SymbolLibraryService symbolLibrary, CompositionService composition, IRenderHelper render, ILetraHelper letra, Action<LetraPrintResult> recordStats)
+    public DrawTabViewModel(Func<ILetraDevice?> getSelectedDevice, Action<string, bool> reportStatus, PrintHistoryService historyService, SymbolLibraryService symbolLibrary, CompositionService composition, IRenderHelper render, ILetraHelper letra, Action<LetraPrintResult> recordStats)
     {
         _getSelectedDevice = getSelectedDevice;
         _reportStatus = reportStatus;
@@ -581,7 +580,7 @@ public partial class DrawTabViewModel : ViewModelBase
         try
         {
             var job = await Task.Run(() => _letra.CreateJob(modelPng, noCut: false, preRendered: true));
-            var result = await LetraPrinter.PrintAsync(device, job);
+            var result = await device.PrintAsync(job);
             _reportStatus(result.Message, !result.Printed);
             _recordStats(result);
 
@@ -704,7 +703,7 @@ public partial class DrawTabViewModel : ViewModelBase
         try
         {
             var job = await Task.Run(() => _letra.CreateJob(symbol.PixelPng, noCut: false, preRendered: true));
-            var result = await LetraPrinter.PrintAsync(device, job);
+            var result = await device.PrintAsync(job);
             _reportStatus(result.Message, !result.Printed);
             _recordStats(result);
         }
